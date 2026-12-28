@@ -18,17 +18,53 @@
     <string name="glasses_reg_timeout">Registration with the Meta AI app timed out or was cancelled.</string>
     <string name="glasses_no_camera_perm">The glasses camera permission was not granted in the Meta AI app.</string>
 
-    <string name="btn_voice_off">Voice: Off</string>
-    <string name="btn_voice_on">Voice: On</string>
+    <string name="btn_voice">Voice command</string>
     <string name="voice_listening">Listening. Say “who is this” or “take a picture”.</string>
-    <string name="voice_stopped">Voice commands off</string>
+    <string name="voice_not_understood">Command not understood. Tap Voice command to try again.</string>
     <string name="voice_unavailable">Voice commands are not available on this phone</string>
-    <string name="voice_no_permission">Microphone permission is needed for voice commands</string>
 
     <string name="status_loading">Loading…</string>
     <string name="status_ready_one">Ready. 1 person known.</string>
     <string name="status_ready">Ready. %1$d people known.</string>
-    <string name="status_no_people">No people yet. Add photo folders, then reload.</string>
+    <string name="status_no_people">No people yet. Tap Add person.</string>
+    <string name="settings">Settings</string>
+    <string name="feedback">Speech and vibration</string>
+    <string name="aiming">Speak aiming hints</string>
+    <string name="unknown">Announce unknown people</string>
+    <string name="vibration">Vibrate</string>
+    <string name="hands_free">Offline voice commands</string>
+    <string name="tap_only">Tap to speak only</string>
+    <string name="offline_info">Selecting a language downloads about 40 MiB once. The microphone listens while the app is active. Commands are processed on this phone.</string>
+    <string name="mic_denied">Microphone permission denied. Tap to speak is still available.</string>
+    <string name="offline_error">Could not load the speech model. Check your connection and free space, then select a language again.</string>
+    <string name="mic_error">Microphone unavailable. Check that no other app is recording and try again.</string>
+    <string name="retrying">Phone camera · Glasses disconnected, retrying</string>
+    <string name="use_phone">Keep using phone</string>
+    <string name="camera_error">Phone camera unavailable</string>
+    <string name="model_error">Cannot start face recognition: %1$s</string>
+    <string name="processing_error">Cannot analyse this frame. Check the camera and recognition model.</string>
+    <string name="storage_error">Could not access encrypted people data. Check storage and try again.</string>
+    <string name="migration_warning">Some original files could not be migrated or removed (%1$d). Check the People folder for unencrypted files.</string>
+    <string name="photo_count">%1$d photos · threshold %2$.2f</string>
+    <string name="only_one">Please show just one face</string>
+    <string name="blurry">Hold still for a sharper photo</string>
+    <string name="dark">More light is needed</string>
+    <string name="pose">Face the camera and centre your face</string>
+    <string name="different_face">This face does not match the previous photos. Check the person and try again.</string>
+    <string name="duplicate">These photos look like %1$s. Save separately as %2$s?</string>
+    <string name="use_existing">Add to %1$s</string>
+    <string name="name_conflict">The name already exists and the faces do not match. Choose another name.</string>
+    <string name="rename">Rename</string>
+    <string name="photos">View photos</string>
+    <string name="photo_number">Photo %1$d</string>
+    <string name="remove_photo">Delete this photo?</string>
+    <string name="remove_last">Deleting the last photo also removes this person. Continue?</string>
+    <string name="export_people">Export encrypted backup</string>
+    <string name="import_people">Import encrypted backup</string>
+    <string name="backup_password">Backup password</string>
+    <string name="password_hint">Use at least 12 characters. A lost password cannot be recovered.</string>
+    <string name="backup_success">Backup completed</string>
+    <string name="backup_error">Backup failed. Check the file, storage and password.</string>
     <string name="status_looking">Looking…</string>
     <string name="status_stopped">Stopped.</string>
     <string name="status_no_model">Model file missing. Put facenet.tflite in the assets folder.</string>
@@ -40,9 +76,7 @@
     <string name="say_right">Face to your right</string>
     <string name="say_unknown">I don\'t know this person</string>
     <string name="say_reloading">Reloading people</string>
-    <string name="say_reload_done_one">1 person known</string>
-    <string name="say_reload_done">%1$d people known</string>
-    <string name="say_reload_empty">No photos found</string>
+    <string name="scores">%1$.2f · next: %2$s %3$.2f</string>
 
     <string name="sens_relaxed">Sensitivity relaxed. Guesses more often.</string>
     <string name="sens_normal">Sensitivity normal.</string>
@@ -53,7 +87,6 @@
     <string name="btn_people">Manage people</string>
     <string name="btn_cancel">Cancel</string>
     <string name="btn_ok">OK</string>
-    <string name="glasses_error_title">Glasses error details</string>
 
     <string name="enroll_hold">Aim at the face, then take 5 photos</string>
     <string name="enroll_photo">Photo %1$d of %2$d</string>
@@ -71,7 +104,6 @@
     <string name="people_empty">No people yet</string>
     <string name="delete_confirm">Remove %1$s and all their photos?</string>
     <string name="delete_yes">Remove</string>
-    <string name="removed_person">%1$s removed</string>
 
     <string name="btn_take_photo">Take photo %1$d of %2$d</string>
 </resources>

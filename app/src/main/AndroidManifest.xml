@@ -3,9 +3,13 @@
 
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.VIBRATE" />
-
-    <!-- Listening for voice commands through the glasses (or phone) microphone. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
 
     <!-- Required by the Meta Wearables Device Access Toolkit to talk to the glasses. -->
     <uses-permission android:name="android.permission.BLUETOOTH" />

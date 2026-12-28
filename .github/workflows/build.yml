@@ -23,7 +23,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # The face model is a 5 MB binary. Rather than committing it, the build
+      # Rather than committing the face model binary, the build
       # fetches it. If this step fails, the model has moved — see the message.
       - name: Fetch face recognition model
         run: |
@@ -65,28 +65,11 @@ jobs:
           if [ "$appLen" -gt 0 ]; then echo "Application ID: set ($appLen chars)"; else echo "::warning::Application ID not set — build falls back to Developer Mode (0)"; fi
           if [ "$tokLen" -gt 0 ]; then echo "Client Token: set ($tokLen chars)"; else echo "::warning::Client Token not set — build falls back to Developer Mode (0)"; fi
 
-      - name: Print resolved Kotlin and coroutines versions
-        # Confirms which kotlin-stdlib (which provides SpillingKt) and coroutines
-        # actually land in the APK's runtime classpath.
+      - name: Test and build debug APK
         env:
-          GITHUB_TOKEN: ${{ secrets.MWDAT_GITHUB_TOKEN }}
-        run: |
-          echo "== Kotlin Gradle plugin (buildEnvironment) =="
-          gradle -q buildEnvironment --no-daemon | grep -i "kotlin" || true
-          echo "== Runtime classpath kotlin/coroutines =="
-          gradle -q :app:dependencies --configuration debugRuntimeClasspath --no-daemon \
-            | grep -iE "kotlin-stdlib|kotlinx-coroutines" || true
-
-      - name: Build debug APK
-        # The Meta Wearables SDK lives on GitHub Packages and needs a personal
-        # access token (classic) with read:packages. Add it as a repository
-        # secret named MWDAT_GITHUB_TOKEN (Settings -> Secrets and variables ->
-        # Actions). The built-in GITHUB_TOKEN cannot read another org's packages.
-        env:
-          GITHUB_TOKEN: ${{ secrets.MWDAT_GITHUB_TOKEN }}
           MWDAT_APPLICATION_ID: ${{ secrets.MWDAT_APPLICATION_ID }}
           MWDAT_CLIENT_TOKEN: ${{ secrets.MWDAT_CLIENT_TOKEN }}
-        run: gradle clean assembleDebug --no-daemon --no-build-cache --stacktrace
+        run: gradle clean testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest --no-daemon --no-build-cache --stacktrace
 
       # Download from the run's Artifacts section (arrives as a zip).
       - name: Show signing key fingerprint

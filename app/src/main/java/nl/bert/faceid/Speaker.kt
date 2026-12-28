@@ -17,6 +17,8 @@ import java.util.Locale
  * whenever the glasses are connected.
  */
 class Speaker(context: Context) {
+    var vibrations = true
+    val speaking get() = engine?.isSpeaking == true
 
     private var engine: TextToSpeech? = null
     private var ready = false
@@ -85,12 +87,17 @@ class Speaker(context: Context) {
     fun unknownFeedback() = vibrate(longArrayOf(0, 180))
 
     private fun vibrate(pattern: LongArray) {
-        if (!vibrator.hasVibrator()) return
+        if (!vibrations || !vibrator.hasVibrator()) return
         vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
     }
 
-    fun shutdown() {
+    fun stop() {
+        pending = null
         engine?.stop()
+    }
+
+    fun shutdown() {
+        stop()
         engine?.shutdown()
         engine = null
     }
