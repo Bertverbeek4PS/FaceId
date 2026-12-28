@@ -37,6 +37,7 @@ android {
     }
 
     defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         applicationId = "nl.bert.faceid"
         // The Meta Wearables Device Access Toolkit requires Android 10 (API 29).
         minSdk = 29
@@ -59,9 +60,7 @@ android {
         release {
             isMinifyEnabled = false
         }
-        // R8 in pass-through mode: forces a whole-program dex so the Meta SDK's
-        // reference to kotlin.coroutines.jvm.internal.SpillingKt keeps that class,
-        // which per-library dexing otherwise strips. Nothing is shrunk or renamed.
+        // Keep whole-program dexing for the DAT coroutine runtime.
         debug {
             isMinifyEnabled = true
             proguardFiles(
@@ -76,15 +75,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-        // The Meta Wearables SDK is built with a newer Kotlin; accept its metadata.
-        freeCompilerArgs = freeCompilerArgs + "-Xskip-metadata-version-check"
-    }
-
     buildFeatures {
         viewBinding = true
     }
+
+    testOptions.unitTests.isIncludeAndroidResources = true
 
     // The .tflite model must stay uncompressed so it can be memory-mapped.
     androidResources {
@@ -93,17 +88,20 @@ android {
 }
 
 dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    implementation("com.alphacephei:vosk-android:0.3.75")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("org.mockito:mockito-core:5.14.2")
+
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
-    // Explicit so the full stdlib (SpillingKt et al.) and coroutines runtime the
-    // Meta SDK's compiled suspend functions reference are guaranteed in the APK.
-    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.0.21")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
     val cameraX = "1.3.4"
     implementation("androidx.camera:camera-core:$cameraX")
@@ -115,18 +113,12 @@ dependencies {
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
 
     // Meta Wearables Device Access Toolkit — Ray-Ban Meta camera access.
-    // Downloaded from GitHub Packages; see settings.gradle.kts for the token.
+    // DAT 0.9 is published on Maven Central.
     val mwdat = "0.9.0"
     implementation("com.meta.wearable:mwdat-core:$mwdat")
     implementation("com.meta.wearable:mwdat-camera:$mwdat")
 }
 
-// A transitive dependency must never drag kotlin-stdlib or coroutines below the
-// versions above, or SpillingKt / other stdlib coroutine internals go missing.
-configurations.all {
-    resolutionStrategy {
-        force("org.jetbrains.kotlin:kotlin-stdlib:2.0.21")
-        force("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
-        force("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
-    }
+kotlin {
+    jvmToolchain(17)
 }

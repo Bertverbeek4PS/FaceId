@@ -2,6 +2,7 @@ package nl.bert.faceid
 
 import android.content.Context
 import android.graphics.Bitmap
+import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Interpreter
 import java.io.FileInputStream
 import java.nio.ByteBuffer
@@ -18,7 +19,7 @@ import kotlin.math.sqrt
  * unchanged with facenet.tflite (160px, 128 numbers), facenet_512.tflite
  * (160px, 512 numbers) or MobileFaceNet.tflite (112px, 192 numbers).
  */
-class FaceEmbedder(context: Context, assetName: String = MODEL_ASSET) {
+class FaceEmbedder(context: Context, assetName: String = MODEL_ASSET) : AutoCloseable {
 
     companion object {
         const val MODEL_ASSET = "facenet.tflite"
@@ -27,6 +28,7 @@ class FaceEmbedder(context: Context, assetName: String = MODEL_ASSET) {
     private val interpreter: Interpreter
     private val inputBuffer: ByteBuffer
     private val pixels: IntArray
+    private var closed = false
 
     /** Side length in pixels the model expects, e.g. 160. */
     val inputSize: Int
@@ -35,17 +37,31 @@ class FaceEmbedder(context: Context, assetName: String = MODEL_ASSET) {
     val dim: Int
 
     init {
-        val options = Interpreter.Options().apply { numThreads = 4 }
+        val options = Interpreter.Options().setNumThreads(4)
         interpreter = Interpreter(loadModel(context, assetName), options)
-
-        val inShape = interpreter.getInputTensor(0).shape() // [1, H, W, 3]
-        inputSize = inShape[1]
-        dim = interpreter.getOutputTensor(0).shape().last()
-
-        inputBuffer = ByteBuffer
-            .allocateDirect(inputSize * inputSize * 3 * 4)
-            .order(ByteOrder.nativeOrder())
-        pixels = IntArray(inputSize * inputSize)
+        try {
+            require(interpreter.inputTensorCount == 1 && interpreter.outputTensorCount == 1) {
+                "Expected one model input and one embedding output"
+            }
+            val input = interpreter.getInputTensor(0)
+            val output = interpreter.getOutputTensor(0)
+            val shape = input.shape()
+            val embedding = output.shape()
+            require(input.dataType() == DataType.FLOAT32 && shape.size == 4 &&
+                shape[0] == 1 && shape[1] in 1..1024 && shape[1] == shape[2] && shape[3] == 3
+            ) { "Expected float32 RGB input [1, side, side, 3]" }
+            require(output.dataType() == DataType.FLOAT32 && embedding.size == 2 &&
+                embedding[0] == 1 && embedding[1] in 2..8192
+            ) { "Expected float32 embedding [1, dimension]" }
+            inputSize = shape[1]
+            dim = embedding[1]
+            inputBuffer = ByteBuffer.allocateDirect(inputSize * inputSize * 3 * 4)
+                .order(ByteOrder.nativeOrder())
+            pixels = IntArray(inputSize * inputSize)
+        } catch (failure: Throwable) {
+            interpreter.close()
+            throw failure
+        }
     }
 
     private fun loadModel(context: Context, assetName: String): ByteBuffer {
@@ -67,13 +83,18 @@ class FaceEmbedder(context: Context, assetName: String = MODEL_ASSET) {
      */
     @Synchronized
     fun embed(face: Bitmap): FloatArray {
+        check(!closed) { "FaceEmbedder is closed" }
         val scaled = if (face.width == inputSize && face.height == inputSize) {
             face
         } else {
             Bitmap.createScaledBitmap(face, inputSize, inputSize, true)
         }
 
-        scaled.getPixels(pixels, 0, inputSize, 0, 0, inputSize, inputSize)
+        try {
+            scaled.getPixels(pixels, 0, inputSize, 0, 0, inputSize, inputSize)
+        } finally {
+            if (scaled !== face) scaled.recycle()
+        }
 
         // Per-image standardisation, the same "prewhitening" FaceNet was trained with.
         var sum = 0.0
@@ -102,18 +123,22 @@ class FaceEmbedder(context: Context, assetName: String = MODEL_ASSET) {
         inputBuffer.rewind()
         interpreter.run(inputBuffer, output)
 
-        if (scaled !== face) scaled.recycle()
-
         return l2Normalise(output[0])
     }
 
     private fun l2Normalise(v: FloatArray): FloatArray {
-        var sum = 0f
-        for (x in v) sum += x * x
-        val norm = sqrt(sum).coerceAtLeast(1e-10f)
-        for (i in v.indices) v[i] = v[i] / norm
+        var sum = 0.0
+        for (x in v) sum += x.toDouble() * x
+        val norm = sqrt(sum)
+        check(norm.isFinite() && norm > 1e-10) { "Model produced an invalid embedding" }
+        for (i in v.indices) v[i] = (v[i] / norm).toFloat()
         return v
     }
 
-    fun close() = interpreter.close()
+    @Synchronized
+    override fun close() {
+        if (closed) return
+        closed = true
+        interpreter.close()
+    }
 }

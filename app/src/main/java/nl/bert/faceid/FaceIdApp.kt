@@ -16,7 +16,7 @@ class FaceIdApp : Application() {
         // The glasses are optional; never let an SDK init failure take down the
         // whole app before the phone-camera UI has even shown.
         try {
-            Wearables.initialize(this)
+            Wearables.initialize(this).getOrElse { error("DAT initialization: $it") }
             glassesAvailable = true
         } catch (t: Throwable) {
             glassesAvailable = false

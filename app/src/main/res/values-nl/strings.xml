@@ -18,17 +18,53 @@
     <string name="glasses_reg_timeout">Registratie met de Meta AI-app is verlopen of geannuleerd.</string>
     <string name="glasses_no_camera_perm">De cameratoestemming voor de bril is niet verleend in de Meta AI-app.</string>
 
-    <string name="btn_voice_off">Stem: Uit</string>
-    <string name="btn_voice_on">Stem: Aan</string>
+    <string name="btn_voice">Spraakopdracht</string>
     <string name="voice_listening">Aan het luisteren. Zeg “wie is dit” of “maak een foto”.</string>
-    <string name="voice_stopped">Spraakbediening uit</string>
+    <string name="voice_not_understood">Opdracht niet verstaan. Tik op Spraakopdracht om het opnieuw te proberen.</string>
     <string name="voice_unavailable">Spraakbediening is niet beschikbaar op deze telefoon</string>
-    <string name="voice_no_permission">Microfoontoegang is nodig voor spraakbediening</string>
 
     <string name="status_loading">Laden…</string>
     <string name="status_ready_one">Klaar. 1 persoon bekend.</string>
     <string name="status_ready">Klaar. %1$d personen bekend.</string>
-    <string name="status_no_people">Nog geen personen. Voeg fotomappen toe en laad opnieuw.</string>
+    <string name="status_no_people">Nog geen personen. Tik op Persoon toevoegen.</string>
+    <string name="settings">Instellingen</string>
+    <string name="feedback">Spraak en trillen</string>
+    <string name="aiming">Aanwijzingen uitspreken</string>
+    <string name="unknown">Onbekende personen melden</string>
+    <string name="vibration">Trillen</string>
+    <string name="hands_free">Offline spraakopdrachten</string>
+    <string name="tap_only">Alleen spreken na tikken</string>
+    <string name="offline_info">Als je een taal kiest, wordt eenmalig ongeveer 40 MiB gedownload. De microfoon luistert terwijl de app actief is. Opdrachten worden op deze telefoon verwerkt.</string>
+    <string name="mic_denied">Geen microfoontoegang. Tikken om te spreken blijft beschikbaar.</string>
+    <string name="offline_error">Spraakmodel laden mislukt. Controleer de verbinding en vrije ruimte en kies opnieuw een taal.</string>
+    <string name="mic_error">Microfoon niet beschikbaar. Controleer of een andere app opneemt en probeer het opnieuw.</string>
+    <string name="retrying">Telefooncamera · Verbinding met bril verbroken, opnieuw proberen</string>
+    <string name="use_phone">Telefoon blijven gebruiken</string>
+    <string name="camera_error">Telefooncamera niet beschikbaar</string>
+    <string name="model_error">Gezichtsherkenning kan niet starten: %1$s</string>
+    <string name="processing_error">Beeldanalyse mislukt. Controleer de camera en het herkenningsmodel.</string>
+    <string name="storage_error">Geen toegang tot versleutelde persoonsgegevens. Controleer de opslag en probeer opnieuw.</string>
+    <string name="migration_warning">Niet alle originele bestanden konden worden overgezet of verwijderd (%1$d). Controleer de map People op niet-versleutelde bestanden.</string>
+    <string name="photo_count">%1$d foto\'s · drempel %2$.2f</string>
+    <string name="only_one">Houd maar één gezicht in beeld</string>
+    <string name="blurry">Houd stil voor een scherpere foto</string>
+    <string name="dark">Meer licht nodig</string>
+    <string name="pose">Kijk recht in de camera en houd je gezicht in het midden</string>
+    <string name="different_face">Dit gezicht wijkt af van de vorige foto\'s. Controleer de persoon en probeer opnieuw.</string>
+    <string name="duplicate">Deze foto\'s lijken op %1$s. Apart opslaan als %2$s?</string>
+    <string name="use_existing">Toevoegen aan %1$s</string>
+    <string name="name_conflict">Deze naam bestaat al en de gezichten komen niet overeen. Kies een andere naam.</string>
+    <string name="rename">Naam wijzigen</string>
+    <string name="photos">Foto\'s bekijken</string>
+    <string name="photo_number">Foto %1$d</string>
+    <string name="remove_photo">Deze foto verwijderen?</string>
+    <string name="remove_last">Bij het verwijderen van de laatste foto wordt ook deze persoon verwijderd. Doorgaan?</string>
+    <string name="export_people">Versleutelde back-up maken</string>
+    <string name="import_people">Versleutelde back-up importeren</string>
+    <string name="backup_password">Wachtwoord voor back-up</string>
+    <string name="password_hint">Gebruik minimaal 12 tekens. Een vergeten wachtwoord kan niet worden hersteld.</string>
+    <string name="backup_success">Back-up voltooid</string>
+    <string name="backup_error">Back-up mislukt. Controleer het bestand, de opslag en het wachtwoord.</string>
     <string name="status_looking">Aan het kijken…</string>
     <string name="status_stopped">Gestopt.</string>
     <string name="status_no_model">Modelbestand ontbreekt. Zet facenet.tflite in de assets-map.</string>
@@ -40,9 +76,7 @@
     <string name="say_right">Gezicht rechts van je</string>
     <string name="say_unknown">Ik ken deze persoon niet</string>
     <string name="say_reloading">Personen opnieuw laden</string>
-    <string name="say_reload_done_one">1 persoon bekend</string>
-    <string name="say_reload_done">%1$d personen bekend</string>
-    <string name="say_reload_empty">Geen foto\'s gevonden</string>
+    <string name="scores">%1$.2f · volgende: %2$s %3$.2f</string>
 
     <string name="sens_relaxed">Gevoeligheid ruim. Gokt vaker.</string>
     <string name="sens_normal">Gevoeligheid normaal.</string>
@@ -53,7 +87,6 @@
     <string name="btn_people">Personen beheren</string>
     <string name="btn_cancel">Annuleren</string>
     <string name="btn_ok">OK</string>
-    <string name="glasses_error_title">Details bril-fout</string>
 
     <string name="enroll_hold">Richt op het gezicht en maak 5 foto&#8217;s</string>
     <string name="enroll_photo">Foto %1$d van %2$d</string>
@@ -71,7 +104,6 @@
     <string name="people_empty">Nog geen personen</string>
     <string name="delete_confirm">%1$s en alle foto\'s verwijderen?</string>
     <string name="delete_yes">Verwijderen</string>
-    <string name="removed_person">%1$s verwijderd</string>
 
     <string name="btn_take_photo">Foto %1$d van %2$d maken</string>
 </resources>

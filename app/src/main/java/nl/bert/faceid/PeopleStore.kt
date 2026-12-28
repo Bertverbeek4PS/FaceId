@@ -9,250 +9,357 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.UUID
+import javax.crypto.SecretKey
 
 data class Person(val name: String, val vectors: List<FloatArray>)
 
-/**
- * The "database" is a folder of folders. One folder per person, folder name is
- * the spoken name, photos inside:
- *
- *   .../files/People/Anna/1.jpg
- *   .../files/People/Anna/2.jpg
- *   .../files/People/Oma Trees/whatever.jpg
- *
- * Full path on the phone:
- *   Android/data/nl.bert.faceid/files/People/
- *
- * That location needs no storage permission at all, and it is visible over USB
- * and in any file manager, so a sighted helper can drop photos in without
- * touching the app.
- *
- * Computed embeddings are cached in internal storage and keyed by file size and
- * modification time, so reloading after adding one photo only processes that
- * one photo.
- */
-class PeopleStore(private val context: Context) {
+/** Only random photo IDs appear on disk. The authenticated index is the commit point. */
+class PeopleStore internal constructor(context: Context, testKey: SecretKey?) {
+    constructor(context: Context) : this(context, null)
 
-    val root: File
-        get() = File(context.getExternalFilesDir(null), "People").apply { mkdirs() }
+    private val app = context.applicationContext
+    private val key by lazy { testKey ?: PeopleCrypto.deviceKey() }
+    val root = File(app.noBackupFilesDir, "people-v1")
+    private val index = File(root, "index")
+    private var prepared = false
 
-    private val cacheFile: File
-        get() = File(context.filesDir, "embeddings.json")
+    /** Legacy images left untouched because they couldn't safely be migrated. */
+    var migrationWarnings = 0
+        private set
 
-    private val imageExtensions = setOf("jpg", "jpeg", "png", "webp")
+    private data class Photo(val id: String, val name: String, val source: String = "")
 
-    fun photoCount(): Int =
-        root.listFiles { f -> f.isDirectory }
-            ?.sumOf { dir -> imagesIn(dir).size } ?: 0
+    private companion object {
+        // Activity recreation can briefly leave two stores working on the same directory.
+        val lock = Any()
+        val photoFile = Regex("[0-9a-f-]{36}\\.(photo|vector)")
+        val imageExtensions = setOf("jpg", "jpeg", "png", "webp")
+    }
 
-    private fun imagesIn(dir: File): List<File> =
-        dir.listFiles { f ->
-            f.isFile && f.extension.lowercase() in imageExtensions
-        }?.sortedBy { it.name } ?: emptyList()
+    fun sanitiseName(raw: String): String =
+        raw.replace(Regex("[/\\\\:*?\"<>|\\p{Cc}\\p{Cf}\\p{Cs}\\p{Z}]+"), " ")
+            .trimStart { it == '.' || it.isWhitespace() }
+            .take(60)
+            .trimEnd { it.isWhitespace() || it.isHighSurrogate() }
 
-    /**
-     * Rebuilds the in-memory people list. [onProgress] is called with a short
-     * spoken-friendly message roughly once per person.
-     */
+    private fun valid(name: String) = name.isNotEmpty() && name == sanitiseName(name)
+    private fun photo(id: String) = File(root, "$id.photo")
+    private fun cache(id: String) = File(root, "$id.vector")
+
+    private fun read(file: File) = PeopleCrypto.open(key, file.name, file.readBytes())
+
+    private fun write(file: File, bytes: ByteArray) {
+        val temp = File(root, "pending")
+        try {
+            FileOutputStream(temp).use {
+                it.write(PeopleCrypto.seal(key, file.name, bytes))
+                it.fd.sync()
+            }
+            check(PeopleCrypto.open(key, file.name, temp.readBytes()).contentEquals(bytes))
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    private fun readIndex(): List<Photo> {
+        if (!index.exists()) return emptyList()
+        val entries = JSONArray(String(read(index), Charsets.UTF_8))
+        return List(entries.length()) { i ->
+            val item = entries.getJSONObject(i)
+            Photo(item.getString("id"), item.getString("name"), item.optString("source"))
+        }
+    }
+
+    private fun commit(entries: List<Photo>) {
+        val array = JSONArray()
+        for (entry in entries) {
+            array.put(JSONObject().put("id", entry.id).put("name", entry.name).put("source", entry.source))
+        }
+        write(index, array.toString().toByteArray())
+    }
+
+    private fun entries(): List<Photo> {
+        if (prepared) return readIndex()
+        check(root.isDirectory || root.mkdirs())
+        Files.deleteIfExists(File(app.filesDir, "embeddings.json").toPath())
+        val current = readIndex().toMutableList()
+        val ids = current.mapTo(hashSetOf()) { it.id }
+        // Recover after interruption between staging photos and committing the index.
+        for (file in root.listFiles() ?: throw IOException("Cannot list photo storage")) {
+            if (file.name == "pending" || (photoFile.matches(file.name) && file.nameWithoutExtension !in ids)) {
+                Files.deleteIfExists(file.toPath())
+            }
+        }
+        migrationWarnings = 0
+        app.getExternalFilesDir(null)?.let { migrate(File(it, "People"), current) }
+        prepared = true
+        return current
+    }
+
+    private fun migrate(legacy: File, current: MutableList<Photo>) {
+        if (!legacy.exists() || Files.isSymbolicLink(legacy.toPath())) return
+        for (dir in legacy.listFiles() ?: throw IOException("Cannot list legacy people")) {
+            if (!dir.isDirectory || Files.isSymbolicLink(dir.toPath())) continue
+            val name = sanitiseName(dir.name)
+            for (file in dir.listFiles() ?: throw IOException("Cannot list legacy photos")) {
+                if (!file.isFile || Files.isSymbolicLink(file.toPath()) || file.extension.lowercase() !in imageExtensions) continue
+                if (name.isEmpty() || dir.name.startsWith('.') || file.length() !in 1L..PeopleCrypto.MAX_PHOTO_BYTES.toLong()) {
+                    migrationWarnings++
+                    continue
+                }
+                val bytes = file.readBytes()
+                try {
+                    decode(bytes).recycle()
+                } catch (_: IOException) {
+                    migrationWarnings++
+                    continue
+                }
+                // Remember interrupted migrations without exposing legacy paths in filenames.
+                val digest = MessageDigest.getInstance("SHA-256")
+                digest.update("${dir.name}/${file.name}\u0000".toByteArray())
+                val source = java.util.Base64.getEncoder().encodeToString(digest.digest(bytes))
+                val entry = current.find { it.source == source } ?: run {
+                    val added = stage(name, bytes, source)
+                    current.add(added)
+                    commit(current)
+                    added
+                }
+                check(readIndex().contains(entry) && read(photo(entry.id)).contentEquals(bytes))
+                if (file.length() != bytes.size.toLong() || !file.readBytes().contentEquals(bytes) || !file.delete()) {
+                    migrationWarnings++
+                }
+            }
+            dir.delete() // Only succeeds for an empty directory.
+        }
+    }
+
+    private fun stage(name: String, bytes: ByteArray, source: String = ""): Photo {
+        val entry = Photo(UUID.randomUUID().toString(), name, source)
+        write(photo(entry.id), bytes)
+        return entry
+    }
+
+    private fun append(produce: ((String, ByteArray, FloatArray?) -> Unit) -> Unit): Int = synchronized(lock) {
+        val current = entries()
+        val added = mutableListOf<Photo>()
+        try {
+            produce { name, bytes, vector ->
+                require(valid(name) && current.size + added.size < PeopleCrypto.MAX_PHOTOS)
+                if (vector == null) decode(bytes).recycle()
+                added.add(stage(name, bytes))
+                if (vector != null) writeVector(added.last(), vector)
+            }
+            commit(current + added)
+            added.size
+        } catch (e: Exception) {
+            prepared = false
+            for (entry in added) {
+                photo(entry.id).delete()
+                cache(entry.id).delete()
+            }
+            throw e
+        }
+    }
+
+    private fun jpeg(face: Bitmap): ByteArray {
+        val out = ByteArrayOutputStream()
+        check(!face.isRecycled && face.compress(Bitmap.CompressFormat.JPEG, 92, out))
+        return out.toByteArray()
+    }
+
+    fun savePerson(name: String, faces: List<Bitmap>): Int {
+        val clean = sanitiseName(name)
+        if (clean.isEmpty() || faces.isEmpty()) return 0
+        return append { add ->
+            for (face in faces) add(clean, jpeg(face), null)
+        }
+    }
+
+    /** Enrolment: validate the exact JPEGs, then publish all photos and vectors together. */
+    suspend fun savePerson(
+        name: String,
+        faces: List<Bitmap>,
+        embedder: FaceEmbedder,
+        finder: FaceFinder
+    ): Int {
+        val clean = sanitiseName(name)
+        if (clean.isEmpty() || faces.isEmpty()) return 0
+        val checked = faces.map { face ->
+            val bytes = jpeg(face)
+            val vector = embed(bytes, embedder, finder, enrolling = true) ?: return 0
+            bytes to vector
+        }
+        return append { add ->
+            for ((bytes, vector) in checked) add(clean, bytes, vector)
+        }
+    }
+
+    fun photoCount(): Int = synchronized(lock) { entries().size }
+    fun rescanLegacyPhotos() = synchronized(lock) {
+        prepared = false
+        entries()
+        Unit
+    }
+    fun personNames(): List<String> = synchronized(lock) { entries().map { it.name }.distinct().sorted() }
+    fun photoIds(name: String): List<String> = synchronized(lock) { entries().filter { it.name == name }.map { it.id } }
+
+    fun readPhoto(name: String, id: String): Bitmap {
+        val bytes = synchronized(lock) {
+            require(entries().any { it.name == name && it.id == id })
+            read(photo(id))
+        }
+        return decode(bytes)
+    }
+
+    fun renamePerson(name: String, newName: String): Boolean = synchronized(lock) {
+        val all = entries()
+        if (!valid(newName) || all.none { it.name == name } || all.any { it.name == newName }) return false
+        commit(all.map { if (it.name == name) it.copy(name = newName) else it })
+        true
+    }
+
+    fun deletePerson(name: String): Boolean = synchronized(lock) { deletePhotos(name, photoIds(name)) }
+    fun deletePhoto(name: String, id: String): Boolean = deletePhotos(name, listOf(id))
+
+    fun deletePhotos(name: String, ids: List<String>): Boolean = synchronized(lock) {
+        val all = entries()
+        val requested = ids.toSet()
+        val (removed, kept) = all.partition { it.name == name && it.id in requested }
+        if (removed.isEmpty() || removed.size != requested.size) return false
+        commit(kept)
+        prepared = false
+        for (entry in removed) {
+            Files.deleteIfExists(photo(entry.id).toPath())
+            Files.deleteIfExists(cache(entry.id).toPath())
+        }
+        prepared = true
+        true
+    }
+
+    /** The caller owns the stream and must clear the password after use. */
+    fun exportBackup(output: OutputStream, password: CharArray) = synchronized(lock) {
+        val all = entries()
+        PeopleCrypto.export(output, password, all.size) { i ->
+            val out = ByteArrayOutputStream()
+            DataOutputStream(out).writeUTF(all[i].name)
+            out.write(read(photo(all[i].id)))
+            out.toByteArray()
+        }
+    }
+
+    /** Merge by name, publishing only once all records have authenticated and decoded. */
+    fun importBackup(input: InputStream, password: CharArray) {
+        append { add ->
+            PeopleCrypto.restore(input, password) { bytes ->
+                val record = DataInputStream(bytes.inputStream())
+                add(record.readUTF(), record.readBytes(), null)
+            }
+        }
+    }
+
     suspend fun load(
         embedder: FaceEmbedder,
         finder: FaceFinder,
         onProgress: (String) -> Unit = {}
     ): List<Person> = withContext(Dispatchers.Default) {
-
-        val cache = readCache(embedder.dim)
-        val freshCache = JSONArray()
+        val snapshot = synchronized(lock) { entries() }
         val people = mutableListOf<Person>()
-
-        val dirs = root.listFiles { f -> f.isDirectory }?.sortedBy { it.name } ?: emptyList()
-
-        for (dir in dirs) {
-            val name = dir.name.trim()
-            if (name.isEmpty() || name.startsWith(".")) continue
-
-            val vectors = mutableListOf<FloatArray>()
-            val images = imagesIn(dir)
-            if (images.isEmpty()) continue
-
+        for ((name, photos) in snapshot.groupBy { it.name }.toSortedMap()) {
             onProgress(name)
-
-            for (image in images) {
-                val key = "$name/${image.name}|${image.length()}|${image.lastModified()}"
-                val cached = cache[key]
-                if (cached != null) {
-                    vectors += cached
-                    freshCache.put(entryJson(key, cached))
+            val vectors = mutableListOf<FloatArray>()
+            for (entry in photos) {
+                val file = cache(entry.id)
+                val cached = synchronized(lock) {
+                    if (file.exists()) ByteBuffer.wrap(read(file)) else null
+                }
+                if (cached != null && cached.remaining() == embedder.dim * 4) {
+                    vectors.add(FloatArray(embedder.dim) { cached.float })
                     continue
                 }
-
-                val vector = embed(image, embedder, finder) ?: continue
-                vectors += vector
-                freshCache.put(entryJson(key, vector))
+                val bytes = synchronized(lock) { read(photo(entry.id)) }
+                val vector = embed(bytes, embedder, finder, enrolling = false) ?: continue
+                vectors.add(vector)
+                synchronized(lock) {
+                    if (photo(entry.id).exists()) writeVector(entry, vector)
+                }
             }
-
-            if (vectors.isNotEmpty()) people += Person(name, vectors)
+            if (vectors.isNotEmpty()) people.add(Person(name, vectors))
         }
-
-        writeCache(freshCache, embedder.dim)
+        check(snapshot == synchronized(lock) { entries() }) { "People changed during loading" }
         people
     }
 
+    private fun writeVector(entry: Photo, vector: FloatArray) {
+        val buffer = ByteBuffer.allocate(vector.size * 4)
+        vector.forEach { buffer.putFloat(it) }
+        write(cache(entry.id), buffer.array())
+    }
+
     private suspend fun embed(
-        file: File,
+        bytes: ByteArray,
         embedder: FaceEmbedder,
-        finder: FaceFinder
+        finder: FaceFinder,
+        enrolling: Boolean
     ): FloatArray? {
-        val bitmap = decodeUpright(file) ?: return null
-        return try {
+        val bitmap = decode(bytes)
+        try {
             val faces = finder.detect(bitmap, thorough = true)
             val face = FaceCrop.largest(faces) ?: return null
-            val crop = FaceCrop.crop(bitmap, face.boundingBox) ?: return null
+            if (enrolling && (faces.size != 1 || FaceCrop.quality(bitmap, face) != PhotoQuality.GOOD)) return null
+            val crop = FaceCrop.aligned(bitmap, face) ?: return null
             try {
-                embedder.embed(crop)
+                val vector = embedder.embed(crop)
+                check(vector.size == embedder.dim && vector.all { it.isFinite() } && vector.any { it != 0f })
+                return vector
             } finally {
-                crop.recycle()
+                if (crop !== bitmap) crop.recycle()
             }
-        } catch (e: Exception) {
-            null
         } finally {
             bitmap.recycle()
         }
     }
 
-    /** Decodes at a sane size and applies the EXIF rotation phones write. */
-    private fun decodeUpright(file: File, maxSide: Int = 1200): Bitmap? {
+    private fun decode(bytes: ByteArray): Bitmap {
+        if (bytes.size !in 12..PeopleCrypto.MAX_PHOTO_BYTES) throw IOException("Invalid photo size")
+        val header = ByteBuffer.wrap(bytes)
+        val jpeg = header.getShort(0).toInt() == 0xffd8.toShort().toInt()
+        val png = header.getLong(0) == 0x89504e470d0a1a0aUL.toLong()
+        val webp = header.getInt(0) == 0x52494646 && header.getInt(8) == 0x57454250
+        if (!jpeg && !png && !webp) throw IOException("Unsupported photo format")
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        if (bounds.outWidth <= 0) return null
-
-        var sample = 1
-        while (bounds.outWidth / sample > maxSide || bounds.outHeight / sample > maxSide) {
-            sample *= 2
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Invalid photo")
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / inSampleSize > 1200) inSampleSize *= 2
         }
-
-        val bitmap = BitmapFactory.decodeFile(
-            file.absolutePath,
-            BitmapFactory.Options().apply { inSampleSize = sample }
-        ) ?: return null
-
-        val degrees = try {
-            when (ExifInterface(file.absolutePath)
-                .getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                else -> 0f
-            }
-        } catch (e: Exception) {
-            0f
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: throw IOException("Invalid photo")
+        val exif = try {
+            ExifInterface(bytes.inputStream())
+        } catch (_: IOException) {
+            return bitmap
         }
-
-        if (degrees == 0f) return bitmap
-
-        val rotated = Bitmap.createBitmap(
-            bitmap, 0, 0, bitmap.width, bitmap.height,
-            Matrix().apply { postRotate(degrees) }, true
-        )
+        if (!exif.isFlipped && exif.rotationDegrees == 0) return bitmap
+        val matrix = Matrix().apply {
+            if (exif.isFlipped) postScale(-1f, 1f)
+            postRotate(exif.rotationDegrees.toFloat())
+        }
+        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
         if (rotated !== bitmap) bitmap.recycle()
         return rotated
-    }
-
-
-    // ---- adding and removing people from inside the app ----------------
-
-    /** Names currently on disk, whether or not they produced a usable face. */
-    fun personNames(): List<String> =
-        root.listFiles { f -> f.isDirectory }
-            ?.map { it.name }
-            ?.filter { it.isNotBlank() && !it.startsWith(".") }
-            ?.sorted() ?: emptyList()
-
-    /**
-     * Strips anything that cannot be a folder name. The folder name is also the
-     * spoken name, so this stays as close to what the user said as possible.
-     */
-    fun sanitiseName(raw: String): String =
-        raw.trim()
-            .replace(Regex("[/\\\\:*?\"<>|\\n\\r\\t]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-            .take(60)
-
-    /**
-     * Writes [faces] into this person's folder as JPEGs. If the person already
-     * exists the photos are added, which is how you improve a bad match: enrol
-     * the same person again in different light.
-     *
-     * Returns how many photos were written.
-     */
-    fun savePerson(name: String, faces: List<Bitmap>): Int {
-        val clean = sanitiseName(name)
-        if (clean.isEmpty() || faces.isEmpty()) return 0
-
-        val dir = File(root, clean)
-        if (!dir.exists() && !dir.mkdirs()) return 0
-
-        var written = 0
-        val stamp = System.currentTimeMillis()
-        for ((i, face) in faces.withIndex()) {
-            val file = File(dir, "cap_${stamp}_$i.jpg")
-            try {
-                FileOutputStream(file).use { out ->
-                    if (face.compress(Bitmap.CompressFormat.JPEG, 92, out)) written++
-                }
-            } catch (e: Exception) {
-                file.delete()
-            }
-        }
-        return written
-    }
-
-    /** Removes the person and every photo of them. */
-    fun deletePerson(name: String): Boolean {
-        val dir = File(root, name)
-        if (!dir.isDirectory) return false
-        return dir.deleteRecursively()
-    }
-
-    // ---- cache ----------------------------------------------------------
-
-    private fun entryJson(key: String, vector: FloatArray): JSONObject {
-        val arr = JSONArray()
-        for (v in vector) arr.put(v.toDouble())
-        return JSONObject().put("k", key).put("v", arr)
-    }
-
-    private fun readCache(dim: Int): Map<String, FloatArray> {
-        if (!cacheFile.exists()) return emptyMap()
-        return try {
-            val root = JSONObject(cacheFile.readText())
-            if (root.optInt("dim") != dim) return emptyMap()
-            val entries = root.optJSONArray("entries") ?: return emptyMap()
-            val out = HashMap<String, FloatArray>(entries.length())
-            for (i in 0 until entries.length()) {
-                val e = entries.getJSONObject(i)
-                val arr = e.getJSONArray("v")
-                val vec = FloatArray(arr.length()) { arr.getDouble(it).toFloat() }
-                out[e.getString("k")] = vec
-            }
-            out
-        } catch (e: Exception) {
-            emptyMap()
-        }
-    }
-
-    private fun writeCache(entries: JSONArray, dim: Int) {
-        try {
-            cacheFile.writeText(
-                JSONObject()
-                    .put("dim", dim)
-                    .put("entries", entries)
-                    .toString()
-            )
-        } catch (e: Exception) {
-            // Cache is an optimisation only; losing it just means a slower reload.
-        }
     }
 }

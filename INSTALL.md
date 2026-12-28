@@ -65,14 +65,14 @@ link above is a direct APK with nothing to unzip, so use that.
 
 ## Step 4 — Add your people
 
-The app reads one folder per person from:
+Use **Add person** in the app, or import one folder per person from:
 
 ```
 Android/data/nl.bert.faceid/files/People/
 ```
 
-The folder is created the first time the app runs, so **open the app once
-before** trying to copy photos in.
+Create the `People` folder if needed. Keep an independent copy: this is an
+import folder, not the database.
 
 Then plug the phone into a computer by USB, choose *File transfer* on the phone,
 and copy folders in:
@@ -87,9 +87,9 @@ People/
     zomer.jpg
 ```
 
-Open the app and tap **Reload people**. It says how many people it knows.
-
-If USB is awkward, any file manager app on the phone can reach that path too.
+Open the app and tap **Reload people**. The app encrypts and verifies each
+imported photo before deleting its plaintext original. Check for any files
+that could not be migrated. Export a password-protected backup before uninstalling.
 
 ---
 
@@ -107,13 +107,12 @@ The app can use your Meta glasses camera instead of the phone camera. Tap the
 fallback, so nothing breaks if the glasses are off or out of range.
 
 This uses Meta's Wearables Device Access Toolkit, which is a *developer preview*.
-That has three consequences worth knowing up front:
+Before use:
 
 - You can build and test on your own phone, but you cannot publish to the Play
   Store yet.
 - The app now needs **Android 10 (or newer)** — the SDK's minimum.
-- Downloading the SDK needs a GitHub token (below). Without it the build fails
-  with an authentication error.
+- Gradle downloads DAT 0.9 from Maven Central without a GitHub token.
 
 ### One-time setup on the glasses
 
@@ -122,28 +121,6 @@ That has three consequences worth knowing up front:
    times → toggle Developer Mode on.
 3. Make sure the Meta AI app and glasses firmware are current (the toolkit
    needs recent versions).
-
-### The GitHub token for downloading the SDK
-
-The SDK is served from GitHub Packages, which always requires a token — even
-though the packages are public.
-
-1. On GitHub, go to **Settings → Developer settings → Personal access tokens →
-   Tokens (classic)** and create a token with **only** the `read:packages`
-   scope.
-2. For CI builds (the GitHub Actions route above), add the token as a repository
-   secret named **`MWDAT_GITHUB_TOKEN`** under
-   **Settings → Secrets and variables → Actions**. The build workflow already
-   reads it. The built-in Actions token cannot read another organisation's
-   packages, which is why a separate secret is needed.
-3. For local builds (Android Studio or `gradle` on your machine), create a file
-   named `local.properties` in the project root with:
-
-   ```properties
-   github_token=ghp_your_token_here
-   ```
-
-   This file is already git-ignored, so the token never gets committed.
 
 ### First run with the glasses
 
@@ -179,7 +156,6 @@ path:
 6. **Put the values in `local.properties`** (already git-ignored):
 
    ```properties
-   github_token=ghp_your_token_here
    mwdat_application_id=YOUR_APPLICATION_ID
    mwdat_client_token=YOUR_CLIENT_TOKEN
    ```
@@ -187,7 +163,7 @@ path:
    The build reads these automatically; leave them out and it stays on `"0"`
    (Developer Mode). For CI builds, add them as the repository secrets
    `MWDAT_APPLICATION_ID` and `MWDAT_CLIENT_TOKEN` and pass them into the build
-   step the same way the SDK token is passed.
+   step as environment variables.
 7. **Share with testers (optional).** Under **Distribute**, create a version,
    wait for its build status to reach **Ready**, then create a **release
    channel** and invite testers by their Meta account email. Testers still need

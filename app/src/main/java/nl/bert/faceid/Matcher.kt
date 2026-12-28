@@ -1,5 +1,7 @@
 package nl.bert.faceid
 
+import kotlin.math.sqrt
+
 object Matcher {
 
     /**
@@ -21,21 +23,36 @@ object Matcher {
         val recognised: Boolean get() = name != null
     }
 
-    /** Both vectors are already length 1, so the dot product is the cosine. */
+    /** Invalid or incompatible vectors never contribute positive evidence. */
     fun cosine(a: FloatArray, b: FloatArray): Float {
         if (a.size != b.size) return -1f
-        var dot = 0f
-        for (i in a.indices) dot += a[i] * b[i]
-        return dot
+        var dot = 0.0
+        var aa = 0.0
+        var bb = 0.0
+        for (i in a.indices) {
+            val x = a[i].toDouble()
+            val y = b[i].toDouble()
+            dot += x * y
+            aa += x * x
+            bb += y * y
+        }
+        val norm = sqrt(aa * bb)
+        if (norm == 0.0 || !norm.isFinite()) return -1f
+        return (dot / norm).toFloat().coerceIn(-1f, 1f)
     }
+
+    /** Require a majority at the relaxed matching threshold when adding another photo. */
+    fun consistent(query: FloatArray, previous: List<FloatArray>): Boolean =
+        if (previous.isEmpty()) cosine(query, query) > 0f
+        else previous.count { cosine(query, it) >= 0.48f } > previous.size / 2
 
     /**
      * Compares [query] against everyone in [people] and returns the best match,
      * or a Result with a null name when nothing is confident enough.
      *
-     * A person with several enrolment photos scores as their *best* photo, not
-     * their average. Averaging punishes you for adding a photo taken in bad
-     * light; taking the best rewards you for adding more angles.
+     * Use the weaker of the two strongest scores: both photos must support
+     * the identification, and extra poor angles cannot pull the score down.
+     * Existing single-photo entries still use their sole reference.
      */
     fun match(query: FloatArray, people: List<Person>, threshold: Float): Result {
         var bestName: String? = null
@@ -44,11 +61,16 @@ object Matcher {
         var secondScore = -1f
 
         for (person in people) {
-            var personBest = -1f
+            var first = -1f
+            var second = -1f
             for (vector in person.vectors) {
                 val s = cosine(query, vector)
-                if (s > personBest) personBest = s
+                if (s > first) {
+                    second = first
+                    first = s
+                } else if (s > second) second = s
             }
+            val personBest = if (person.vectors.size == 1) first else second
             if (personBest > bestScore) {
                 secondName = bestName
                 secondScore = bestScore

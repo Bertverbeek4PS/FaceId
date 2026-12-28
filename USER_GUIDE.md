@@ -24,18 +24,14 @@ your own phone; no photos are sent anywhere.
 
 ## Everyday use: recognising people
 
-1. Press **Start looking**.
+1. Open the app. It starts looking with your last camera choice. On first use,
+   it tries the glasses, then the phone camera.
 2. Point the camera at a face. Hold fairly still.
 3. The app speaks the person's name when it recognises them.
 4. Press **Stop looking** when you are done.
-1. Open the app. It automatically starts looking and listening.
-2. Keep the phone in your pocket and say **"Who is this?"**. The app uses the
-  connected glasses camera first, and falls back to the phone camera if the
-  glasses cannot connect.
-3. The app speaks the person's name when it recognises them.
-4. Press **Stop looking** or **Voice: On** when you are done.
 
-The app confirms a known person over two camera frames before speaking. Once it
+The app can name several people, from left to right. It confirms each name
+over two consecutive analysed frames before speaking. Once it
 has said the name, it stays quiet while that person remains visible. It waits
 for four consistent unknown results before saying that someone is unknown, so
 one bad frame does not trigger an announcement. When a face has been gone for a
@@ -55,7 +51,12 @@ Do this once for each person you want the app to know.
    **5 times** — small changes of angle help.
 3. When the 5 photos are done, the app asks for the name. **Say the name out
    loud** when prompted. (If it mishears, you can say it again or type it.)
-4. The app confirms it saved the person.
+4. Confirm the name. If the face already looks familiar, the app offers to
+   add the photos to the existing person. Looking resumes after a successful save.
+
+Keep just one face in view. If the photo is dark, blurry, too small, turned
+away or inconsistent with the earlier photos, the shutter waits for a better
+frame. If the wrong person was captured first, cancel and start over.
 
 Tip: good light and a clear view of the face make recognition much better later.
 
@@ -63,11 +64,17 @@ Tip: good light and a clear view of the face make recognition much better later.
 
 ## Managing the people it knows
 
-- **Manage people** — shows everyone the app knows. Tap a name to remove that
-  person and all their photos.
+- **Manage people** — tap a name to rename or remove that person, or choose
+  **View photos** to inspect and delete a single photo. Deleting the last
+  photo removes the person.
 - **Reload people** — refreshes the list. Use this if you added photos to the
   phone from a computer, or if something seems out of date. It tells you how many
   people it knows.
+- **Settings → Export encrypted backup** — choose a file and enter a password
+  of at least 12 characters. Store the password separately. There is no recovery
+  option. Export before uninstalling or changing phones.
+- **Settings → Import encrypted backup** — choose your backup and enter its
+  password. Photos are added by name, not replaced. Importing twice adds copies.
 
 ---
 
@@ -94,31 +101,32 @@ If you have the glasses set up, you can use their camera instead of the phone's.
   the camera. Just follow its prompts — it comes back to this app by itself.
 - Press the button again to switch back to the phone camera.
 
-If the glasses can't connect, the app says so and quietly goes back to the phone
-camera. Make sure the glasses are on, awake, and nearby, then try again.
+The label on the preview shows the connection state. If frames stop for 15
+seconds, the app switches to the phone and retries while visible. Tap **Keep
+using phone** to stop retrying. If access was denied, grant permission and
+try the camera button again. Leaving the app stops the stream. **Stop looking**
+pauses recognition but leaves the preview visible.
 
 ---
 
-## Hands-free voice commands (optional)
+## Voice commands (optional)
 
-You can control the app by talking, without touching the phone.
+Tap **Voice command** once and speak when Android prompts you. Say **"Who is
+this?"** to start looking or repeat an identification, or **"Take a picture"**
+to take one photo while adding a person. Outside enrolment both commands identify.
 
-1. Press **Voice: Off** so it becomes **Voice: On**. The app starts listening
-The app starts listening automatically when it opens. On the first launch,
-allow microphone access when Android asks. It listens through the glasses
-microphone when they are connected.
+By default, tap again for another command. Android
+chooses the microphone and may play a single prompt tone. Automatic recognition
+and spoken names do not need the microphone.
 
-Say a command, for example:
-   - **"Who is this?"** — the app looks and says who it sees.
-   - **"Take a picture."** — while adding a person, this takes a photo; otherwise
-     it looks and identifies.
-Press **Voice: On** to stop listening.
+For hands-free commands select **Settings → Offline voice commands** and
+choose English or Nederlands. Allow microphone access. Each language needs
+a one-time download of about 40 MiB. While the app is active, say “Who is
+this?” or “Take a picture”, or “Wie is dit?” or “Maak een foto” in Dutch.
+Choose **Tap to speak only** to switch off continuous listening.
 
-Notes:
-- You do **not** say "Hey Meta" — that is Meta's own assistant. Just say the
-  command.
-- While voice listening is on, spoken answers may sound a little quieter through
-  the glasses. That is normal.
+In **Settings → Speech and vibration**, control aiming hints, unknown-person
+announcements and vibrations separately. An unchanged aiming hint is not repeated.
 
 ---
 
@@ -133,9 +141,12 @@ Notes:
 
 ## Your privacy
 
-- All photos and recognition stay **on your phone**.
-- Nothing is uploaded or shared by the app.
-- Removing a person deletes their photos from the phone.
+- Face matching runs on the phone. Names, photos and recognition data are
+  encrypted. Old `People` folder photos are **removed after verified import**.
+  Check any migration warning for files left unencrypted.
+- Offline commands use local speech processing. The Android speech prompt for
+  names or tapped commands requests offline mode, but your provider may use the network.
+- Removing a person does not remove copies from backups or other devices.
 
 ---
 
@@ -148,7 +159,7 @@ Notes:
 | "I don't know this person" | Add them with **Add person**, or lower the sensitivity. |
 | It never says any name | Press **Reload people**; make sure you have added people. |
 | Glasses won't connect | Make sure they're on, awake and nearby; try the camera button again. |
-| Voice does nothing | Check **Voice: On**; speak clearly; the glasses must be connected for the glasses mic. |
+| Voice does nothing | Tap **Voice command** for each request. Check that Android has a speech recognition app. |
 | App says the model is missing | The app needs to be reinstalled — ask whoever set it up. |
 
 If in doubt, close and reopen the app — it starts fresh each time.

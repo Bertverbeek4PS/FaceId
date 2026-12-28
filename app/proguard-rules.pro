@@ -14,3 +14,9 @@
 # missing-reference warnings so R8 does not fail the build over them.
 -dontwarn com.facebook.**
 -dontwarn com.meta.**
+
+# Vosk uses JNA's native bindings, never its optional desktop window helpers.
+-dontwarn java.awt.Component
+-dontwarn java.awt.GraphicsEnvironment
+-dontwarn java.awt.HeadlessException
+-dontwarn java.awt.Window
